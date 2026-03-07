@@ -28,7 +28,7 @@ Contextual Explain: Explains complex logic in plain English.
 
 Doc Generator: Creates JSDocs or TypeScript interfaces from raw code.
 
-Privacy First: All OCR processing happens locally on your machine.
+Privacy First: All OCR processing happens locally on your machine. 
 
 ## 📦 Installation (Dev Mode)
 Clone the repo: git clone https://github.com/prajwalx/GhostWriter

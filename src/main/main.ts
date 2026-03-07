@@ -18,12 +18,17 @@ import {
   Tray,
   nativeImage,
   Menu,
+  dialog,
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import log from 'electron-log';
-import MenuBuilder from './menu';
 import { resolveHtmlPath } from './util';
 import { registerGlobalShortcut } from './modules/shortcut';
+import {
+  captureScreenArea,
+  ensureScreenCapturePermission,
+} from './modules/screen';
+import { Rect } from '../shared/types';
 
 class AppUpdater {
   constructor() {
@@ -33,8 +38,8 @@ class AppUpdater {
   }
 }
 
-let mainWindow: BrowserWindow | null = null;
 let snipWindow: BrowserWindow | null = null;
+let resultWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 
 ipcMain.on('ipc-example', async (event, arg) => {
@@ -46,6 +51,30 @@ ipcMain.on('ipc-example', async (event, arg) => {
 // IPC listener to close snip window after selection
 ipcMain.on('close-snip', () => {
   if (snipWindow) snipWindow.close();
+});
+
+// IPC listener to close result window after selection
+ipcMain.on('close-result', () => {
+  if (resultWindow) resultWindow.close();
+});
+
+ipcMain.on('capture-screen', async (event, rect) => {
+  try {
+    const { image, scaleFactor } = await captureScreenArea(rect);
+
+    // Close the snip window immediately to feel snappy
+    if (snipWindow) {
+      snipWindow.hide(); // Hide first for speed, then close
+      snipWindow.close();
+    }
+
+    // Send the data to the Result Window (which we will build next)
+    // For now, let's create a temporary result window or send to Main
+    console.log(rect, scaleFactor);
+    createResultWindow(image, rect, scaleFactor);
+  } catch (e) {
+    console.error('Capture failed:', e);
+  }
 });
 
 if (process.env.NODE_ENV === 'production') {
@@ -71,62 +100,6 @@ const installExtensions = async () => {
       forceDownload,
     )
     .catch(console.log);
-};
-
-const createWindow = async () => {
-  if (isDebug) {
-    await installExtensions();
-  }
-
-  const RESOURCES_PATH = app.isPackaged
-    ? path.join(process.resourcesPath, 'assets')
-    : path.join(__dirname, '../../assets');
-
-  const getAssetPath = (...paths: string[]): string => {
-    return path.join(RESOURCES_PATH, ...paths);
-  };
-
-  mainWindow = new BrowserWindow({
-    show: false,
-    width: 1024,
-    height: 728,
-    icon: getAssetPath('icon.png'),
-    webPreferences: {
-      preload: app.isPackaged
-        ? path.join(__dirname, 'preload.js')
-        : path.join(__dirname, '../../.erb/dll/preload.js'),
-    },
-  });
-
-  mainWindow.loadURL(resolveHtmlPath('index.html'));
-
-  mainWindow.on('ready-to-show', () => {
-    if (!mainWindow) {
-      throw new Error('"mainWindow" is not defined');
-    }
-    if (process.env.START_MINIMIZED) {
-      mainWindow.minimize();
-    } else {
-      mainWindow.show();
-    }
-  });
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
-
-  const menuBuilder = new MenuBuilder(mainWindow);
-  menuBuilder.buildMenu();
-
-  // Open urls in the user's browser
-  mainWindow.webContents.setWindowOpenHandler((edata) => {
-    shell.openExternal(edata.url);
-    return { action: 'deny' };
-  });
-
-  // Remove this if your app does not use auto updates
-  // eslint-disable-next-line
-  new AppUpdater();
 };
 
 const createSnipWindow = () => {
@@ -161,6 +134,51 @@ const createSnipWindow = () => {
 
   snipWindow.on('closed', () => {
     snipWindow = null;
+  });
+};
+
+const createResultWindow = (image: string, rect: Rect, scaleFactor: number) => {
+  resultWindow = new BrowserWindow({
+    width: 600,
+    height: 400,
+    x: Math.round(rect.x + (rect.width / 2) - 250), // Center horizontally relative to snip
+    y: Math.round(rect.y + 10), // Appear just below the snip area
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: true,
+    // cursorVisible: true,
+    alwaysOnTop: true,
+    // Cross-platform specific tweaks
+    // hasShadow: false,
+    // enableLargerThanScreen: true,
+    webPreferences: {
+      preload: app.isPackaged
+        ? path.join(__dirname, 'preload.js')
+        : path.join(__dirname, '../../.erb/dll/preload.js'),
+    },
+  });
+  resultWindow.setBackgroundColor('#00000000');
+
+  // On Mac, allow the window to appear over fullscreen apps
+  if (process.platform === 'darwin') {
+    resultWindow.setAlwaysOnTop(true, 'screen-saver');
+    resultWindow.setVisibleOnAllWorkspaces(true);
+  }
+
+  resultWindow.loadURL(resolveHtmlPath('index.html/#result'));
+
+  resultWindow.on('closed', () => {
+    resultWindow = null;
+  });
+
+  // Send the image data to the result window immediately after it loads
+  resultWindow.webContents.on('did-finish-load', () => {
+    resultWindow?.webContents.send('process-image', {
+      image,
+      rect,
+      scaleFactor,
+    });
   });
 };
 
@@ -209,16 +227,29 @@ const createSystemTray = () => {
 app
   .whenReady()
   .then(() => {
-    // createWindow();
     // 2. Register the Magic Shortcut
     registerGlobalShortcut('CommandOrControl+Shift+G', () => {
       if (!snipWindow) createSnipWindow();
     });
 
-    registerGlobalShortcut('Esc', () => {
-      if (snipWindow) {
-        snipWindow.close();
-        console.log('Snip window closed');
+    ensureScreenCapturePermission().then((res) => {
+      console.log(res);
+      if (!res) {
+        dialog
+          .showMessageBox({
+            message: 'Permission Needed: Screen Recording',
+            type: 'warning',
+            title: 'Permission Needed: Screen Recording',
+            detail:
+              '⚠️ Unable to capture screen. Please check your system privacy settings to allow [App Name] to record your display.',
+          })
+          .then((val) => {
+            if (process.platform === 'darwin') {
+              shell.openExternal(
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+              );
+            }
+          });
       }
     });
 

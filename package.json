@@ -110,7 +110,8 @@
     "electron-updater": "^6.3.9",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.3.0"
+    "react-router-dom": "^7.3.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@electron/rebuild": "^3.7.1",
@@ -186,7 +187,8 @@
     "files": [
       "dist",
       "node_modules",
-      "package.json"
+      "package.json",
+      "tesseract"
     ],
     "mac": {
       "notarize": false,

@@ -174,9 +174,16 @@ const configuration: webpack.Configuration = {
     compress: true,
     hot: true,
     headers: { 'Access-Control-Allow-Origin': '*' },
-    static: {
+    static: [
+      {
+      // This tells Webpack: "If you get a request for a file you don't recognize, 
+      // look inside the 'release/app' folder."
+      directory: path.join(__dirname, '../../release/app'), 
       publicPath: '/',
     },
+      {
+      publicPath: '/',
+    }],
     historyApiFallback: {
       verbose: true,
     },

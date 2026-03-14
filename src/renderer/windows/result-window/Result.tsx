@@ -1,5 +1,5 @@
 // src/renderer/components/ResultCard.tsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Paper,
   Box,
@@ -9,6 +9,7 @@ import {
   Stack,
 } from '@mui/material';
 import { styled } from '@mui/material/styles';
+import { useGhostOCR } from '../../hooks/useGhostOCR';
 
 const GlassCard = styled(Paper)(({ theme }) => ({
   background: 'rgba(16, 18, 27, 0.85)',
@@ -33,15 +34,7 @@ const GlassCard = styled(Paper)(({ theme }) => ({
   },
 }));
 
-export default function ResultCard({
-  ocrText,
-  aiResponse,
-  loading,
-}: {
-  ocrText?: string;
-  aiResponse?: string;
-  loading?: boolean;
-}) {
+export default function ResultCard() {
   // 2. Keyboard Escape
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -51,6 +44,39 @@ export default function ResultCard({
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
   }, []);
+
+  const { runOCR, isProcessing } = useGhostOCR();
+  const [aiResponse, setAiResponse] = useState('');
+  const [img, setImg] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // Listen for the image data from Main process
+    window.electron.ipcRenderer.on('process-image', async (data: any) => {
+      setLoading(true);
+      console.log('process-image called');
+      const { image, rect, scaleFactor, tesseractPath } = data;
+
+      // 1. Crop the image (as defined in Day 3)
+      const croppedBase64 = await processCapture(image, rect, scaleFactor);
+      setImg(croppedBase64 as string);
+
+      // 2. Run OCR
+      const text = await runOCR(
+        croppedBase64 as string,
+        tesseractPath as string,
+      );
+      console.log(text);
+      setLoading(false);
+
+      // 3. Call AI Service (We'll build this on Day 5)
+      if (text) {
+        setAiResponse(text);
+        // const response = await callGemini(text);
+        // setAiResponse(response);
+      }
+    });
+  }, [runOCR]);
 
   return (
     <GlassCard>
@@ -112,3 +138,39 @@ export default function ResultCard({
     </GlassCard>
   );
 }
+
+/**
+ * 
+ * @param base64FullImage - Full screen capture
+ * @param rect - User selection coordinates
+ * @param scaleFactor - Device pixel scale factor
+ * @returns Promise<string> - The cropped image
+ */
+export const processCapture = (
+  base64FullImage: string,
+  rect: any,
+  scaleFactor: number,
+): Promise<string> => {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      rect.y += 30; // correction
+      rect.height += 10;
+
+      // Adjust coordinates for High-DPI screens
+      const cropX = rect.x * scaleFactor;
+      const cropY = rect.y * scaleFactor;
+      const cropW = rect.width * scaleFactor;
+      const cropH = rect.height * scaleFactor;
+
+      canvas.width = cropW;
+      canvas.height = cropH;
+
+      ctx?.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.src = base64FullImage;
+  });
+};

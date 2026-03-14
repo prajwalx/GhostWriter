@@ -4,9 +4,17 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="script-src 'self' 'unsafe-inline'"
+      content="
+    
+      default-src 'self' http://localhost:1212; 
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: http://localhost:1212; 
+    worker-src 'self' blob: http://localhost:1212; 
+    connect-src 'self' http://localhost:1212 https://generativelanguage.googleapis.com;
+    img-src 'self' data: blob:;
+    style-src 'self' 'unsafe-inline';
+  "
     />
-    <title>Hello Electron React!</title>
+    <title>Ghost Scanner</title>
   </head>
   <body>
     <div id="root"></div>

@@ -10,16 +10,7 @@ export default function App() {
       <Router>
         <Routes>
           <Route path="/snip" element={<SnipWin />} />
-          <Route
-            path="/result"
-            element={
-              <ResultCard
-                ocrText={undefined}
-                aiResponse={undefined}
-                loading={false}
-              />
-            }
-          />
+          <Route path="/result" element={<ResultCard />} />
         </Routes>
       </Router>
     </ThemeProvider>

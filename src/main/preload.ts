@@ -6,7 +6,8 @@ export type Channels =
   | 'ipc-example'
   | 'capture-screen'
   | 'close-snip'
-  | 'close-result';
+  | 'close-result'
+  | 'process-image';
 
 const electronHandler = {
   ipcRenderer: {

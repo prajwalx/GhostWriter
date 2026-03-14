@@ -60,13 +60,11 @@ ipcMain.on('close-result', () => {
 
 ipcMain.on('capture-screen', async (event, rect) => {
   try {
+    snipWindow?.hide(); // Hide first for speed, + avoid snip overlay in screen shot
     const { image, scaleFactor } = await captureScreenArea(rect);
 
     // Close the snip window immediately to feel snappy
-    if (snipWindow) {
-      snipWindow.hide(); // Hide first for speed, then close
-      snipWindow.close();
-    }
+    snipWindow?.close();
 
     // Send the data to the Result Window (which we will build next)
     // For now, let's create a temporary result window or send to Main
@@ -141,8 +139,6 @@ const createResultWindow = (image: string, rect: Rect, scaleFactor: number) => {
   resultWindow = new BrowserWindow({
     width: 600,
     height: 400,
-    x: Math.round(rect.x + (rect.width / 2) - 250), // Center horizontally relative to snip
-    y: Math.round(rect.y + 10), // Appear just below the snip area
     frame: false,
     transparent: true,
     resizable: false,
@@ -174,10 +170,17 @@ const createResultWindow = (image: string, rect: Rect, scaleFactor: number) => {
 
   // Send the image data to the result window immediately after it loads
   resultWindow.webContents.on('did-finish-load', () => {
+    const tesseractPath = isDebug
+      ? '/tesseract'
+      : path.join(__dirname, '../../tesseract');
+    // In prod, __dirname is release/app/dist/main. We want release/app/tesseract
+    console.log('tesseractPath:', tesseractPath);
+
     resultWindow?.webContents.send('process-image', {
       image,
       rect,
       scaleFactor,
+      tesseractPath,
     });
   });
 };
